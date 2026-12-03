@@ -7,6 +7,8 @@ import androidx.test.rule.ActivityTestRule;
 import fi.iki.elonen.NanoHTTPD;
 import org.json.JSONObject;
 import org.junit.Rule;
+import org.junit.Before;
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.ByteArrayInputStream;
@@ -22,6 +24,21 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class NativePlaybackTest {
     @Rule public ActivityTestRule<TvActivity> activity = new ActivityTestRule<>(TvActivity.class);
+    private android.content.SharedPreferences saved;
+    private java.util.Map<String, ?> pairing;
+    @Before public void preservePairing() {
+        saved = activity.getActivity().getSharedPreferences("simplecast-receiver", android.content.Context.MODE_PRIVATE);
+        pairing = new java.util.HashMap<>(saved.getAll());
+    }
+    @After public void restorePairing() {
+        if (saved == null || pairing == null) return;
+        var edit = saved.edit().clear();
+        pairing.forEach((key, value) -> {
+            if (value instanceof String) edit.putString(key, (String) value);
+            else if (value instanceof Integer) edit.putInt(key, (Integer) value);
+        });
+        assertTrue("Restore existing TV pairing after the fixture", edit.commit());
+    }
     private ControlServer receiver() throws Exception {
         Field field = TvActivity.class.getDeclaredField("server"); field.setAccessible(true);
         return (ControlServer) field.get(activity.getActivity());
@@ -52,6 +69,7 @@ public class NativePlaybackTest {
     @Test public void decodesSignedHlsWithRequiredSiteHeadersOnTheTv() throws Exception { play(false); }
     @Test public void restoresImageWrappedSegmentsOnTheTv() throws Exception { play(true); }
     @Test public void restoresTransportAppendedAfterWebpImageOnTheTv() throws Exception { play(2); }
+    @Test public void restoresRawTransportFromPngPixelsOnTheTv() throws Exception { play(3); }
     @Test public void playsAnotherStreamAfterHttpErrorAndBackWithoutPairingAgain() throws Exception {
         String token = pair(); ControlServer original = receiver();
         NanoHTTPD denied = new NanoHTTPD("127.0.0.1", 0) {
@@ -121,6 +139,23 @@ public class NativePlaybackTest {
             little(out, 16); out.write("WEBPVP8L".getBytes(StandardCharsets.US_ASCII)); little(out, 4);
             out.write(new byte[4]); out.write(segment); wire = out.toByteArray();
         }
+        if (envelope == 3) {
+            var packed = new ByteArrayOutputStream(); var data = new java.io.DataOutputStream(packed);
+            data.writeBytes("KWP1"); data.writeInt(segment.length); data.write(segment);
+            byte[] rgb = packed.toByteArray(); int width = 64, height = (rgb.length + width * 3 - 1) / (width * 3);
+            int[] pixels = new int[width * height];
+            for (int i = 0; i < pixels.length; i++) {
+                int color = 0xff000000;
+                for (int channel = 0; channel < 3; channel++)
+                    if (i * 3 + channel < rgb.length) color |= (rgb[i * 3 + channel] & 255) << (16 - channel * 8);
+                pixels[i] = color;
+            }
+            var bitmap = android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888);
+            var png = new ByteArrayOutputStream();
+            try { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png)); }
+            finally { bitmap.recycle(); }
+            wire = png.toByteArray();
+        }
         byte[] payload = wire;
         AtomicInteger segmentRequests = new AtomicInteger(), signedManifestRequests = new AtomicInteger();
         NanoHTTPD fixture = new NanoHTTPD("127.0.0.1", 0) {
@@ -137,7 +172,7 @@ public class NativePlaybackTest {
                 }
                 if (session.getHeaders().containsKey("x-token")) return newFixedLengthResponse(Response.Status.FORBIDDEN, "text/plain", "Manifest token leaked to a segment");
                 segmentRequests.incrementAndGet();
-                return newFixedLengthResponse(Response.Status.OK, envelope != 0 ? "image/webp" : "video/mp2t", new ByteArrayInputStream(payload), payload.length);
+                return newFixedLengthResponse(Response.Status.OK, envelope == 3 ? "image/png" : envelope != 0 ? "image/webp" : "video/mp2t", new ByteArrayInputStream(payload), payload.length);
             }
         };
         fixture.start(5000, true);

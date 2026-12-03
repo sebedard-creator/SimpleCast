@@ -5,7 +5,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application android:label="SimpleCast TV" android:allowBackup="false" android:usesCleartextTraffic="true"
-        android:icon="@drawable/ic_app" android:banner="@drawable/banner" android:theme="@android:style/Theme.Material.NoActionBar">
+        android:icon="@drawable/ic_app" android:banner="@drawable/banner" android:theme="@style/TvTheme">
         <!-- Cronet reads this disabled metadata holder; it never runs as a service. -->
         <service android:name="android.net.http.MetaDataHolder" android:enabled="false" android:exported="false" tools:ignore="MissingClass">
             <meta-data android:name="android.net.http.EnableTelemetry" android:value="false" />

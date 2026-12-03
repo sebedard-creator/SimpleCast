@@ -21,6 +21,7 @@ final class ControlServer extends NanoHTTPD {
     private int failures;
     private long window;
     volatile String state = "idle", error = "";
+    volatile JSONObject audio;
 
     private ControlServer(Listener listener, SharedPreferences saved, int port) {
         super("0.0.0.0", port); this.listener = listener; this.saved = saved;
@@ -64,11 +65,17 @@ final class ControlServer extends NanoHTTPD {
             if (!MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8)))
                 return reply(Response.Status.FORBIDDEN, "Connexion SimpleCast TV requise");
             String command = session.getUri().substring(1);
-            if (command.equals("status")) return json(new JSONObject().put("state", state).put("error", error));
-            if (!java.util.Arrays.asList("load", "play", "pause", "stop").contains(command))
+            if (command.equals("status")) return json(new JSONObject().put("state", state).put("error", error).put("audio", audio));
+            if (!java.util.Arrays.asList("load", "play", "pause", "stop", "audio", "audio-delay").contains(command))
                 return reply(Response.Status.NOT_FOUND, "Commande inconnue");
             if (command.equals("load") && !PlaybackContext.validUrl(body.optString("url")))
                 return reply(Response.Status.BAD_REQUEST, "Adresse vidéo invalide");
+            if (command.equals("audio") && !(body.optString("mode").equals("original")
+                || (body.optString("mode").equals("radio") && PlaybackContext.validUrl(body.optString("url")))))
+                return reply(Response.Status.BAD_REQUEST, "Source audio invalide");
+            if ((command.equals("audio-delay") || command.equals("audio"))
+                && (body.optInt("delayMs", 0) < 0 || body.optInt("delayMs", 0) > 120000))
+                return reply(Response.Status.BAD_REQUEST, "Le retard audio doit être entre 0 et 120 secondes");
             if (command.equals("load")) { state = "loading"; error = ""; }
             listener.command(command, body);
             return json(new JSONObject().put("accepted", true));

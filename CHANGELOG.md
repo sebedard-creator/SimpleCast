@@ -1,5 +1,19 @@
 # Changelog
 
+## Phone 0.5.0 / TV 0.2.0
+
+- Show actual buffered history, the listening position and the live edge in an accessible, draggable audio timeline with explicit fill progress.
+- Add a dedicated **Changer l’audio** screen with 98.5 FM, optional Radio Browser search, and a blue-grey theme.
+- Play external radio directly on the receiver with a bounded two-minute PCM history; adjust by 5 s, 1 s, 500 ms, or 42 ms without restarting the video.
+- Save and restore the selected station and offset; keep radio history warm while original audio is selected.
+- Restore original sound on radio errors, synchronize pause/stop controls, and retain TV pairing.
+- Add deterministic buffer tests and real-device coverage for audio controls, saved offsets, receiver compatibility, and independent TV audio playback.
+
+## TV 0.1.4
+
+- Decode KWP1 PNG pixel envelopes directly on the TV, fixing generic I/O errors for supported HLS streams using this transport.
+- Validate payload bounds and MPEG-TS packet alignment while preserving existing PNG and WebP support.
+
 ## TV 0.1.3
 
 - Use Chromium networking from Google Play services for direct TV streaming, improving compatibility with servers that reject the standard Android HTTP client.

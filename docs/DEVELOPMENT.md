@@ -12,6 +12,14 @@ The TV persists its paired controller token and listening port in private prefer
 
 Automatic sending refreshes live iframe players, prioritizes playing and visible players by rendered area, and prefers associated sources, site-provided fallback encodings, the current source, and full HLS masters. The optional source picker remains available for ambiguous pages or unsupported encodings. A local receiver fixture verifies one-tap sending without contacting a real TV.
 
+## External radio and delay
+
+`RadioPlayback` owns a second, audio-only ExoPlayer on the TV. Video audio tracks are disabled while the radio is selected. `RadioDelayProcessor` feeds decoded 16-bit PCM through the shared `PcmDelayLine`, a frame-aligned circular buffer with a 0–120,000 ms delay. The buffer retains 120 seconds plus one sample frame to avoid overwriting the oldest frame at the maximum delay. Stereo at 48 kHz uses about 23 MB; no audio is stored on disk or sent through the phone. Format changes and receiver shutdown reset the buffer.
+
+`audio` selects a station or original sound, `audio-delay` adjusts the delay, and authenticated `status` responses expose audio state, requested delay and available history. Returning to original sound keeps the muted radio buffering; selecting the same URL reuses its player and history. Video stop releases it, and radio failure restores original audio without changing video state. Phone 0.5.0 disables its audio controls on older receivers that lack the audio status field.
+
+The phone stores a single explicitly saved station/offset in private `simplecast-audio` preferences. Directory searches discover Radio Browser mirrors through DNS, bound response sizes and result counts, and send neither listening events nor station-click reports. 98.5 FM uses a public station redirect rather than a fixed CDN node.
+
 ## Browser filtering
 
 The phone filters known ad hostnames locally using the bundled, unmodified AdAway hosts snapshot (CC BY 3.0; attribution in `app/src/main/assets/licenses/adaway.txt`). A document-start script hides explicitly named ad elements in all frames while preserving video and player containers. WebChromeClient suppresses JavaScript dialogs while filtering is enabled. The remembered menu switch disables hostname/cosmetic filtering and script-dialog suppression, then reloads the page; new-window blocking and automatic cross-site takeover protection remain active. The blocklist is bundled and is not downloaded at runtime.
@@ -28,7 +36,7 @@ A shared Cronet engine is loaded asynchronously from Google Play services and us
 
 The phone sends the complete stream URL and observed referrer, origin, and user agent to the paired TV. An observed `X-Token` header is forwarded only for manifests on the stream's original HTTP origin, including its scheme and port. Redirects are handled explicitly to avoid sending that token to another origin; segment requests do not receive it. Browser cookies and account authorization headers stay in the browser.
 
-The TV downloads video itself and restores supported PNG/WebP transport envelopes, including MPEG-TS appended after a WebP image's declared boundary. Ordinary video remains streamed; authenticated manifests are limited to 1 MiB. Neither this path nor the TV control server relays video through the phone.
+The TV downloads video itself and restores supported PNG/WebP transport envelopes (including raw MPEG-TS stored in KWP1 RGB pixels), including MPEG-TS appended after a WebP image's declared boundary. Ordinary video remains streamed; authenticated manifests are limited to 1 MiB. Neither this path nor the TV control server relays video through the phone.
 
 ## Build and package
 

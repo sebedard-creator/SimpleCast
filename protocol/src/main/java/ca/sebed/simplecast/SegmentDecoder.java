@@ -123,6 +123,17 @@ public final class SegmentDecoder {
             }
             previous = row;
         }
+        // KWP1 stores raw transport bytes in RGB pixels, followed by unused pixel padding.
+        if (text(rgb, 0, 4).equals("KWP1")) {
+            if (rgb.length < 8) throw new IOException("En-tête vidéo PNG incomplet.");
+            long size = uint32(rgb, 4);
+            if (size < 376 || size > rgb.length - 8 || size % 188 != 0)
+                throw new IOException("Taille du contenu vidéo PNG invalide.");
+            byte[] decoded = Arrays.copyOfRange(rgb, 8, 8 + (int) size);
+            for (int offset = 0; offset < decoded.length; offset += 188)
+                if (decoded[offset] != 0x47) throw new IOException("Le contenu PNG n’est pas un segment MPEG-TS.");
+            return decoded;
+        }
         byte[] marker = "TIKTIKPX".getBytes(StandardCharsets.US_ASCII);
         if (!starts(rgb, 0, marker) || rgb.length < 12) throw new IOException("Cette image PNG ne contient pas de vidéo reconnue.");
         long size = uint32(rgb, 8);

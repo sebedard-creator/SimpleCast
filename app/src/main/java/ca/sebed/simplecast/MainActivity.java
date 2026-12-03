@@ -47,9 +47,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class MainActivity extends AppCompatActivity {
-    private static final int BACKGROUND = Color.rgb(16, 34, 37);
-    private static final int TEXT = Color.rgb(235, 245, 241);
-    private static final int ACCENT = Color.rgb(84, 224, 192);
+    private static final int BACKGROUND = Color.rgb(24, 33, 43);
+    private static final int TEXT = Color.rgb(232, 238, 244);
+    private static final int ACCENT = Color.rgb(145, 182, 212);
     private static final String HOME_URL = "https://simplecast.test/home";
     private static final String DEMO_URL = "https://simplecast.test/demo";
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -129,7 +129,7 @@ public final class MainActivity extends AppCompatActivity {
         root.addView(header);
         LinearLayout urlRow = row(); urlRow.setPadding(dp(12), 0, dp(12), dp(4));
         address = new EditText(this); address.setSingleLine(); address.setTextColor(TEXT);
-        address.setHintTextColor(Color.rgb(158, 183, 176)); address.setTextSize(15);
+        address.setHintTextColor(Color.rgb(166, 180, 194)); address.setTextSize(15);
         address.setHint("Adresse du site de streaming");
         address.setContentDescription("Adresse du site");
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -153,6 +153,11 @@ public final class MainActivity extends AppCompatActivity {
         androidx.core.view.ViewCompat.setBackgroundTintList(sendButton, android.content.res.ColorStateList.valueOf(ACCENT));
         sendButton.setOnClickListener(v -> sendCurrentVideo());
         bottom.addView(sendButton, new LinearLayout.LayoutParams(-1, dp(54)));
+        Button audio = button("Changer l’audio"); audio.setOnClickListener(v -> {
+            if (nativeTv == null || !nativeTv.paired()) { chooseNativeTv(); return; }
+            startActivity(new Intent(this, AudioActivity.class));
+        });
+        bottom.addView(audio, new LinearLayout.LayoutParams(-1, dp(44)));
         controls = row();
         playPause = button("Pause"); playPause.setOnClickListener(v -> nativeCommand(nativePaused ? "play" : "pause"));
         controls.addView(playPause, new LinearLayout.LayoutParams(0, dp(46), 1));
@@ -607,10 +612,11 @@ public final class MainActivity extends AppCompatActivity {
         catch (Exception ignored) { }
     }
     private void showHelp() {
-        new AlertDialog.Builder(this).setTitle("SimpleCast · 0.4.4")
+        new AlertDialog.Builder(this).setTitle("SimpleCast · 0.5.0")
             .setMessage("1. Ouvre ton site de streaming.\n2. Lance la vidéo dans la page.\n3. Appuie sur Envoyer à la télé.\n\n"
                 + "Associe ta télé une première fois avec le bouton en haut. SimpleCast TV doit être ouvert sur la télé, sur le même réseau Wi-Fi.\n\n"
                 + "La télé télécharge la vidéo directement. Tu peux éteindre l’écran du téléphone après le démarrage.\n\n"
+                + "Changer l’audio permet d’écouter 98.5 FM ou une autre radio sur la télé et de retarder le son jusqu’à deux minutes. Les réglages peuvent être sauvegardés.\n\n"
                 + "Si tu n’as que le son ou si la lecture échoue, essaie Autre source vidéo dans le menu. L’association avec la télé est conservée.\n\n"
                 + "Le filtre antipub réduit les bannières et les fenêtres parasites. Si un site fonctionne mal, désactive-le dans le menu. Certaines pubs intégrées à la vidéo peuvent rester.\n\n"
                 + "Les vidéos protégées par DRM, WebRTC et certains codecs ne sont pas pris en charge.")

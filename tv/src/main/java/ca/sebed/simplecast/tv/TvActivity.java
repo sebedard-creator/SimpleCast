@@ -34,8 +34,13 @@ public final class TvActivity extends Activity {
     private TextView info;
     private ExoPlayer player;
     private ControlServer server;
+    private RadioPlayback radio;
+    private final Runnable audioStatus = new Runnable() {
+        @Override public void run() { if (radio != null) { radio.refresh(); main.postDelayed(this, 500); } }
+    };
     private NsdManager.RegistrationListener registration;
     private final Player.Listener listener = new Player.Listener() {
+        @Override public void onPlayWhenReadyChanged(boolean ready, int reason) { if (radio != null) radio.setPlaying(ready); }
         @Override public void onIsPlayingChanged(boolean playing) {
             if (server == null || player == null) return;
             if (playing) { server.state = "playing"; server.error = ""; info.setVisibility(View.GONE); }
@@ -44,7 +49,7 @@ public final class TvActivity extends Activity {
         @Override public void onPlaybackStateChanged(int state) {
             if (server == null) return;
             if (state == Player.STATE_BUFFERING) server.state = "loading";
-            if (state == Player.STATE_ENDED) { server.state = "ended"; showWelcome(); }
+            if (state == Player.STATE_ENDED) { server.state = "ended"; if (radio != null) radio.stop(); showWelcome(); }
         }
         @Override public void onPlayerError(PlaybackException error) {
             if (server == null) return;
@@ -58,10 +63,10 @@ public final class TvActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(Color.rgb(16, 34, 37));
+        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(Color.rgb(24, 33, 43));
         video = new PlayerView(this); video.setKeepScreenOn(true); root.addView(video, new FrameLayout.LayoutParams(-1, -1));
-        info = new TextView(this); info.setTextColor(Color.rgb(235, 245, 241)); info.setTextSize(24);
-        info.setGravity(Gravity.CENTER); info.setPadding(48, 32, 48, 32); info.setBackgroundColor(0xE6102225);
+        info = new TextView(this); info.setTextColor(Color.rgb(232, 238, 244)); info.setTextSize(24);
+        info.setGravity(Gravity.CENTER); info.setPadding(48, 32, 48, 32); info.setBackgroundColor(0xE618212B);
         root.addView(info, new FrameLayout.LayoutParams(-1, -1)); setContentView(root);
         TvHttpDataSource.warmUp(getApplicationContext());
         video.requestFocus();
@@ -72,6 +77,7 @@ public final class TvActivity extends Activity {
         try {
             server = ControlServer.open((command, body) -> main.post(() -> apply(command, body)),
                 getSharedPreferences("simplecast-receiver", MODE_PRIVATE));
+            radio = new RadioPlayback(this, player, server); main.post(audioStatus);
             advertise(); showWelcome();
         }
         catch (Exception error) { info.setText("Connexion locale indisponible. Rouvre SimpleCast TV."); }
@@ -79,16 +85,22 @@ public final class TvActivity extends Activity {
     private void apply(String command, JSONObject body) {
         if (player == null || server == null) return;
         try { applyPlayback(command, body); }
-        catch (RuntimeException error) { playbackFailure("Flux non pris en charge"); }
+        catch (RuntimeException error) {
+            if (command.startsWith("audio") && radio != null) radio.failed();
+            else playbackFailure("Flux non pris en charge");
+        }
     }
     private void playbackFailure(String detail) {
         if (server == null) return;
+        if (radio != null) radio.stop();
         server.error = detail; server.state = "error";
         info.setText("Lecture impossible\n" + detail
             + "\n\nL’appairage est conservé. Choisis un autre flux depuis SimpleCast.\nRetour : accueil SimpleCast TV.");
         info.setVisibility(View.VISIBLE);
     }
     private void applyPlayback(String command, JSONObject body) {
+        if (command.equals("audio")) { radio.select(body); return; }
+        if (command.equals("audio-delay")) { radio.setDelayMs(body.optInt("delayMs")); return; }
         if (command.equals("load")) {
             Map<String, String> observed = new LinkedHashMap<>();
             JSONObject supplied = body.optJSONObject("headers");
@@ -102,10 +114,10 @@ public final class TvActivity extends Activity {
                 .createMediaSource(new MediaItem.Builder().setUri(mediaUrl).setMimeType(body.optString("mime", null)).build()));
             info.setText("Chargement de la vidéo…"); info.setVisibility(View.VISIBLE);
             server.error = ""; server.state = "loading";
-            player.prepare(); player.play();
-        } else if (command.equals("play")) player.play();
-        else if (command.equals("pause")) player.pause();
-        else if (command.equals("stop")) { player.stop(); player.clearMediaItems(); server.error = ""; server.state = "idle"; showWelcome(); }
+            player.prepare(); player.play(); radio.setPlaying(true);
+        } else if (command.equals("play")) { player.play(); radio.setPlaying(true); }
+        else if (command.equals("pause")) { player.pause(); radio.setPlaying(false); }
+        else if (command.equals("stop")) { radio.stop(); player.stop(); player.clearMediaItems(); server.error = ""; server.state = "idle"; showWelcome(); }
     }
     private void showWelcome() {
         if (server == null) return;
@@ -141,6 +153,7 @@ public final class TvActivity extends Activity {
             registration = null;
         }
         if (server != null) { server.stop(); server = null; }
+        if (radio != null) { radio.release(); radio = null; }
         video.setPlayer(null);
         if (player != null) { player.release(); player = null; }
         super.onStop();

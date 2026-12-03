@@ -26,8 +26,16 @@ public class SegmentDecoderTest {
         ByteArrayOutputStream envelope = new ByteArrayOutputStream();
         DataOutputStream payload = new DataOutputStream(envelope);
         payload.write("TIKTIKPX".getBytes(StandardCharsets.US_ASCII)); payload.writeInt(packed.length); payload.write(packed);
-        int width = 7, height = (envelope.size() + width * 3 - 1) / (width * 3);
-        byte[] rgb = Arrays.copyOf(envelope.toByteArray(), width * height * 3);
+        return pixelPayload(envelope.toByteArray(), channels, filter);
+    }
+    private static byte[] kwpEnvelope(byte[] transport, int size, int channels, int filter) throws IOException {
+        ByteArrayOutputStream envelope = new ByteArrayOutputStream(); DataOutputStream payload = new DataOutputStream(envelope);
+        payload.writeBytes("KWP1"); payload.writeInt(size); payload.write(transport);
+        return pixelPayload(envelope.toByteArray(), channels, filter);
+    }
+    private static byte[] pixelPayload(byte[] payload, int channels, int filter) throws IOException {
+        int width = 7, height = (payload.length + width * 3 - 1) / (width * 3);
+        byte[] rgb = Arrays.copyOf(payload, width * height * 3);
         ByteArrayOutputStream scanlines = new ByteArrayOutputStream();
         int stride = width * channels; byte[] previous = new byte[stride];
         for (int y = 0; y < height; y++) {
@@ -67,6 +75,19 @@ public class SegmentDecoderTest {
         byte[] expected = transport();
         for (int channels : new int[]{3, 4}) for (int filter = 0; filter <= 4; filter++)
             assertArrayEquals("Channels " + channels + " filter " + filter, expected, SegmentDecoder.decode(pixelEnvelope(expected, channels, filter)));
+    }
+    @Test public void restoresKwpTransportWithEveryPngFilterAndDiscardsPixelPadding() throws Exception {
+        byte[] expected = transport();
+        for (int channels : new int[]{3, 4}) for (int filter = 0; filter <= 4; filter++)
+            assertArrayEquals(expected, SegmentDecoder.decode(kwpEnvelope(expected, expected.length, channels, filter)));
+    }
+    @Test public void rejectsInvalidKwpLengthAndTransportPackets() throws Exception {
+        byte[] ts = transport();
+        for (int size : new int[]{-1, 0, 187, ts.length - 1, ts.length + 1000})
+            assertThrows(IOException.class, () -> SegmentDecoder.decode(kwpEnvelope(ts, size, 3, 0)));
+        byte[] damaged = ts.clone(); damaged[188 * 3] = 0;
+        assertThrows(IOException.class, () -> SegmentDecoder.decode(kwpEnvelope(damaged, damaged.length, 3, 4)));
+        assertThrows(IOException.class, () -> SegmentDecoder.decode(pixelPayload(new byte[]{'K', 'W', 'P', '1'}, 3, 0)));
     }
     @Test public void keepsNativeTransportAndFmp4BytesUnchanged() throws Exception {
         byte[] ts = transport(); assertSame(ts, SegmentDecoder.decode(ts));
